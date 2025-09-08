@@ -1,52 +1,18 @@
+// app/product/ProductPageClient.tsx
 "use client";
 
 import { useEffect, useMemo, useRef } from "react";
-import { useSearchParams, useRouter } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import { useProducts } from "@/hooks/useProducts";
 import ProductCard from "@/components/product/ProductCard";
 import type { ProductType } from "@/types/product";
 import SortControlProduct from "@/components/common/SortControlProduct";
 import { parseProductSortKey, type ProductSortKey } from "@/utils/sort";
+import { TagFilter } from "@/components/common/TagFilter";
+import { normalizeToTagKey, toFirestoreTag } from "@/app/tags/tagConfig";
 
-// ProductType に tags が optional の想定で安全に扱うための拡張型
-type ProductWithTags = ProductType & { tags?: string[] };
-
-function TagFilter({ tags }: { tags: string[] }) {
-  const sp = useSearchParams();
-  const router = useRouter();
-  const current = sp.get("tag") ?? "";
-
-  const setTag = (t: string) => {
-    const p = new URLSearchParams(sp);
-    if (t) p.set("tag", t);
-    else p.delete("tag");
-    router.push(`/product?${p.toString()}`);
-  };
-
-  return (
-    <div className="flex items-center gap-2 flex-wrap">
-      <button
-        onClick={() => setTag("")}
-        className={`px-3 py-1 rounded-full border ${
-          !current ? "bg-gray-900 text-white" : "hover:bg-gray-100"
-        }`}
-      >
-        すべて
-      </button>
-      {tags.map((t) => (
-        <button
-          key={t}
-          onClick={() => setTag(t)}
-          className={`px-3 py-1 rounded-full border ${
-            current === t ? "bg-gray-900 text-white" : "hover:bg-gray-100"
-          }`}
-        >
-          {t}
-        </button>
-      ))}
-    </div>
-  );
-}
+// ProductType に category/tags が optional の想定で安全に扱うための拡張型
+type ProductLoose = ProductType & { tags?: string[]; category?: string | null };
 
 export default function ProductPageClient(): JSX.Element {
   const sp = useSearchParams();
@@ -55,23 +21,35 @@ export default function ProductPageClient(): JSX.Element {
   const { products, isLoading, hasMore, loadMore } = useProducts(sortKey);
   const loaderRef = useRef<HTMLDivElement | null>(null);
 
-  // 一覧上部のタグ（全体のユニーク）
-  const allTags = useMemo(() => {
-    const set = new Set<string>();
-    (products as ProductWithTags[]).forEach((p) => {
-      (p.tags ?? []).forEach((t) => set.add(t));
-    });
-    return Array.from(set).sort();
+  // 一覧は基本 battery のみ（category が無いデータは後方互換で通す）
+  const batteryOnly: ProductLoose[] = useMemo(() => {
+    const arr = (products as ProductLoose[]) ?? [];
+    return arr.filter((p) => (p.category ?? "battery") === "battery");
   }, [products]);
 
-  // ?tag= フィルタ（クライアント側で簡易適用）
-  const currentTag = (sp.get("tag") ?? "").trim();
+  // 一覧上部のタグ（全体のユニーク、日本語タグ想定）
+  const allTags = useMemo(() => {
+    const set = new Set<string>();
+    batteryOnly.forEach((p) => (p.tags ?? []).forEach((t) => set.add(t)));
+    return Array.from(set).sort();
+  }, [batteryOnly]);
+
+  // URLの ?tag= をキー/日本語の両対応で Firestore の日本語タグに正規化
+  const urlTagParam = sp.get("tag") ?? "";
+  const currentFirestoreTag = useMemo(() => {
+    const key = normalizeToTagKey(urlTagParam);
+    if (key) return toFirestoreTag(key); // 例: lightweight -> "軽量"
+    const j = urlTagParam.trim();
+    return j.length > 0 ? j : null; // すでに「軽量」「大容量」等ならそのまま
+  }, [urlTagParam]);
+
+  // 表示用フィルタ（tag）
   const filtered: ProductType[] = useMemo(() => {
-    if (!currentTag) return products;
-    return (products as ProductWithTags[]).filter((p) =>
-      (p.tags ?? []).includes(currentTag)
+    if (!currentFirestoreTag) return batteryOnly;
+    return batteryOnly.filter((p) =>
+      (p.tags ?? []).includes(currentFirestoreTag)
     );
-  }, [products, currentTag]);
+  }, [batteryOnly, currentFirestoreTag]);
 
   // 無限スクロール
   useEffect(() => {
@@ -97,7 +75,8 @@ export default function ProductPageClient(): JSX.Element {
       <div className="flex items-center justify-between gap-4 flex-wrap">
         {/* 並び替え（URL ?sort= を更新） */}
         <SortControlProduct />
-        {allTags.length > 0 && <TagFilter tags={allTags} />}
+        {/* タグフィルタ（props 必須） */}
+        {allTags.length > 0 && <TagFilter allTags={allTags} />}
       </div>
 
       <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-4">

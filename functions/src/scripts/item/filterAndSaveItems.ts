@@ -1,16 +1,26 @@
 // functions/src/scripts/item/filterAndSaveItems.ts
 import {
+  // 旧（モバイルバッテリー）用
   extractCapacity,
   extractOutputPower,
   extractWeight,
   checkTypeC,
   extractShortTitle,
+  // 新（ポータブル電源）用
+  extractCapacityWh,
+  extractAcOutputW,
+  extractSurgeW,
+  extractPdMaxW,
+  extractWeightKg,
+  detectBatteryType,
+  detectMppt,
 } from "../../utils/extractSpecs";
 import { itemFilterRules } from "../../config/itemFilterRules";
 import { applyFilterRules } from "../../utils/applyFilterRules";
 import { generateFeatureHighlights } from "../../utils/generateFeatureHighlights";
 import { db, Timestamp } from "../../lib/firebase";
 import type { Offer } from "../../types/monitoredItem";
+import { classifyCategory } from "../../utils/classifyCategory";
 
 // ---- types ----------------------------------------------------
 type RawRakuten = {
@@ -31,10 +41,8 @@ const toISO = (d: unknown): string => {
   if (typeof d === "string") return d;
   if (d instanceof Date) return d.toISOString();
   // Firestore Timestamp
-  // @ts-expect-error - Timestamp型のみ toDate が存在
-  if (d && typeof d === "object" && typeof d.toDate === "function") {
-    // @ts-ignore
-    return d.toDate().toISOString();
+  if (d && typeof d === "object" && typeof (d as any).toDate === "function") {
+    return (d as any).toDate().toISOString();
   }
   return new Date().toISOString();
 };
@@ -54,37 +62,73 @@ export const filterAndSaveItems = async () => {
       slice.map(async (doc) => {
         const src = doc.data() as RawRakuten;
         const description = src.description ?? "";
+        const itemName = src.itemName ?? "";
+        const text = `${itemName} ${description}`; // 抽出は基本まとめて見る
 
-        // --- spec 抽出 ---
-        const capacity = extractCapacity(description);
-        const outputPower = extractOutputPower(description);
-        const weight = extractWeight(description);
-        const hasTypeC = checkTypeC(description);
+        // --- spec 抽出（旧：mAh/W/g & 新：Wh/定格W/PD/kg/LFP/MPPT/サージ） ---
+        const capacity = extractCapacity(text); // mAh (旧)
+        const outputPower = extractOutputPower(text); // W   (旧)
+        const weight = extractWeight(text); // g   (旧)
+        const hasTypeC = checkTypeC(text);
 
-        // --- 特徴抽出 ---
-        const featureHighlights = generateFeatureHighlights({
+        const capacityWh = extractCapacityWh(text); // Wh
+        const acOutputW = extractAcOutputW(text); // 定格W
+        const surgeW = extractSurgeW(text); // 瞬間最大W
+        const pdMaxW = extractPdMaxW(text); // PD(W)
+        const weightKg = extractWeightKg(text); // kg
+        const batteryType = detectBatteryType(text); // LiFePO4/NCM/Other
+        const mppt = detectMppt(text); // MPPT boolean
+
+        // --- カテゴリ判定（portable-power を優先する実装に置換済み前提） ---
+        const category = classifyCategory({
+          itemName,
+          description,
           capacity,
           outputPower,
-          weight,
-          hasTypeC,
         });
 
-        // --- ルール適用（カテゴリ/タグ） ---
-        const {
-          tags,
-          matchedRules,
-          category: ruleCategory,
-        } = applyFilterRules(
-          {
+        // --- 特徴抽出（互換 + 追加ハイライトをこの場で合成） ---
+        const baseHighlights =
+          generateFeatureHighlights({
             capacity,
             outputPower,
             weight,
             hasTypeC,
-            itemName: src.itemName ?? "",
+          }) ?? [];
+
+        const ppHighlights: string[] = [
+          capacityWh ? `${capacityWh}Whの大容量` : null,
+          acOutputW ? `定格${acOutputW}W出力` : null,
+          pdMaxW ? `USB-C PD ${pdMaxW}W対応` : null,
+          weightKg ? `${weightKg}kgの軽量設計` : null,
+          batteryType ? `${batteryType}セル採用` : null,
+          mppt ? `MPPTソーラー充電対応` : null,
+        ].filter(Boolean) as string[];
+
+        const featureHighlights = Array.from(
+          new Set([...baseHighlights, ...ppHighlights]),
+        );
+
+        // --- タグ付与（新フィールドも入力に含める） ---
+        const { tags } = applyFilterRules(
+          {
+            // 旧（後方互換）
+            capacity,
+            outputPower,
+            weight,
+            hasTypeC,
+            itemName,
+            // 新（ポータブル電源向け）
+            capacityWh,
+            acOutputW,
+            surgeW,
+            pdMaxW,
+            weightKg,
+            batteryType,
+            mppt,
           },
           itemFilterRules,
         );
-        const category = ruleCategory ?? matchedRules[0]?.label ?? "";
 
         // --- 保存先 doc（IDは:→-でサニタイズ） ---
         const id = doc.id.replace(/:/g, "-");
@@ -167,17 +211,40 @@ export const filterAndSaveItems = async () => {
 
         // --- upsert ---
         const payload = {
-          // 元の itemCode は保持
           itemCode: doc.id as string,
           sku,
           productName,
           imageUrl,
           price, // 後方互換（UI移行まで残す）
           offers,
+
+          // 旧直下（互換）
           capacity,
           outputPower,
           weight,
           hasTypeC,
+
+          // 新直下（フィルタ/表示の利便性のため）
+          capacityWh,
+          acOutputW,
+          surgeW,
+          pdMaxW,
+          weightKg,
+          batteryType,
+          mppt,
+
+          // specs ネストにも保持（Amazon等のマージ元）
+          specs: {
+            ...(prev?.specs ?? {}),
+            capacityWh,
+            acOutputW,
+            surgeW,
+            pdMaxW,
+            weightKg,
+            batteryType,
+            mppt,
+          },
+
           tags,
           category,
           featureHighlights,

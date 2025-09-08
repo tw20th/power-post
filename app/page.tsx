@@ -42,12 +42,16 @@ const normalizePriceHistory = (raw: unknown): PriceHistoryEntry[] => {
 const isRecord = (v: unknown): v is Record<string, unknown> =>
   typeof v === "object" && v !== null;
 
-const isOffer = (v: unknown): v is Offer =>
-  isRecord(v) &&
-  typeof v.source === "string" &&
-  typeof v.price === "number" &&
-  typeof v.url === "string" &&
-  typeof v.fetchedAt === "string";
+const isOffer = (v: unknown): v is Offer => {
+  if (!isRecord(v)) return false;
+  const r = v as Record<string, unknown>;
+  return (
+    typeof r.source === "string" &&
+    typeof r.price === "number" &&
+    typeof r.url === "string" &&
+    typeof r.fetchedAt === "string"
+  );
+};
 
 const readOffers = (obj: unknown): Offer[] => {
   if (!isRecord(obj)) return [];
@@ -56,18 +60,17 @@ const readOffers = (obj: unknown): Offer[] => {
 };
 
 export default async function Home() {
-  // 新着商品 6件
+  // 新着商品 6件（本体のみ）
   const snap = await dbAdmin
     .collection("monitoredItems")
+    .where("category", "==", "battery") // ← 追加：本体に限定
     .orderBy("createdAt", "desc")
     .limit(6)
     .get();
 
-  // convertToProduct は affiliateUrl/price を offers 優先で整形してくれる
   const products: (ProductType & { priceHistory?: PriceHistoryEntry[] })[] =
     snap.docs.map((d) => {
       const base = convertToProduct({ id: d.id, ...d.data() });
-      // JSON-LDやバッジ用に履歴だけ安全に整形
       return {
         ...base,
         priceHistory: normalizePriceHistory(
@@ -135,7 +138,6 @@ export default async function Home() {
               ? upgradeRakutenImageUrl(p.imageUrl, 600)
               : "/no-image.png";
 
-            // offers から最優先価格/リンクを再確認（convertToProduct 済みだが明示）
             const offers = readOffers(p);
             const po = primaryOffer(offers) ?? null;
 

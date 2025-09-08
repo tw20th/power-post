@@ -65,6 +65,5 @@ export function applyFilterRules(
     }
   }
 
-  const category = matched[0]?.label; // 最初に当たったルール名を採用
-  return { tags: Array.from(tagSet), matchedRules: matched, category };
+  return { tags: Array.from(tagSet), matchedRules: matched };
 }

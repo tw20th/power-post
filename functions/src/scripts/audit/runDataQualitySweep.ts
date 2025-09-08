@@ -1,7 +1,9 @@
+// functions/src/scripts/audit/runDataQualitySweep.ts
 import { db as dbAdmin, Timestamp } from "../../lib/firebase";
 import { logger } from "firebase-functions";
 import { itemFilterRules } from "../../config/itemFilterRules";
 import { applyFilterRules } from "../../utils/applyFilterRules";
+import { classifyCategory } from "../../utils/classifyCategory";
 import type { QualityIssue, DataQualityStamp } from "../../types/quality";
 import type {
   MonitoredItem,
@@ -138,12 +140,14 @@ export async function runDataQualitySweep() {
         }
       }
 
-      // category / tags の自動付与（ルール再適用）
+      // category / tags の自動付与（カテゴリは classify、タグはルール）
+      const hasCategory =
+        typeof before.category === "string" && before.category.length > 0;
       const needRule =
-        !isNonEmptyString(before.category) ||
-        !Array.isArray(before.tags) ||
-        before.tags.length === 0;
+        !hasCategory || !Array.isArray(before.tags) || before.tags.length === 0;
+
       if (needRule) {
+        // タグはルールで判定
         const ruleResult = applyFilterRules(
           {
             productName: before.productName ?? "",
@@ -158,17 +162,18 @@ export async function runDataQualitySweep() {
           },
           itemFilterRules,
         );
-        const categoryCandidate =
-          (ruleResult as ReturnType<typeof applyFilterRules>).matchedRules?.[0]
-            ?.label ?? "";
 
-        if (
-          !isNonEmptyString(before.category) &&
-          isNonEmptyString(categoryCandidate)
-        ) {
-          updates.category = categoryCandidate;
+        // カテゴリは classifyCategory で決定（Category 型）
+        if (!hasCategory) {
+          updates.category = classifyCategory({
+            itemName: before.productName ?? "",
+            description: "",
+            capacity: before.capacity ?? null,
+            outputPower: before.outputPower ?? null,
+          });
           autoFixed.push("category");
         }
+
         if (
           (!Array.isArray(before.tags) || before.tags.length === 0) &&
           ruleResult.tags.length > 0
@@ -227,15 +232,9 @@ export async function runDataQualitySweep() {
       const slugOk = isNonEmptyString(d.slug);
       const contentOk = isNonEmptyString(d.content);
 
-      if (!titleOk) {
-        flags.push("missing.title");
-      }
-      if (!slugOk) {
-        flags.push("missing.slug");
-      }
-      if (!contentOk) {
-        flags.push("missing.content");
-      }
+      if (!titleOk) flags.push("missing.title");
+      if (!slugOk) flags.push("missing.slug");
+      if (!contentOk) flags.push("missing.content");
 
       // dataQuality
       const score = 100 - flags.length * 10;
@@ -256,9 +255,7 @@ export async function runDataQualitySweep() {
   const auditsCol = dbAdmin.collection("audits").doc(runId);
   await auditsCol.set({
     createdAt: Timestamp.now(),
-    summary: {
-      fixedCount,
-    },
+    summary: { fixedCount },
   });
 
   const batch = dbAdmin.batch();

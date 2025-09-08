@@ -2,23 +2,33 @@ import type { FilterRule } from "../utils/applyFilterRules";
 
 export const itemFilterRules: FilterRule[] = [
   {
-    label: "大容量モデル",
-    conditions: [{ field: "capacity", operator: ">=", value: 20000 }],
-    tags: ["大容量", "長時間"],
+    label: "停電対策（大容量 1,000Wh~）",
+    conditions: [{ field: "capacityWh", operator: ">=", value: 1000 }],
+    tags: ["大容量", "停電対策"],
   },
   {
-    label: "軽量モデル",
-    conditions: [{ field: "weight", operator: "<=", value: 150 }],
-    tags: ["軽量", "持ち運びやすい"],
+    label: "冷蔵庫OK（定格1500W~）",
+    conditions: [{ field: "acOutputW", operator: ">=", value: 1500 }],
+    tags: ["電子レンジOK", "冷蔵庫OK"],
   },
   {
-    label: "急速充電対応",
-    conditions: [{ field: "outputPower", operator: ">=", value: 18 }],
-    tags: ["急速充電"],
+    label: "軽量モデル（~8kg）",
+    conditions: [{ field: "weightKg", operator: "<=", value: 8 }],
+    tags: ["軽量", "キャンプ"],
   },
   {
-    label: "Type-C対応",
-    conditions: [{ field: "hasTypeC", operator: "==", value: true }],
-    tags: ["Type-C対応"],
+    label: "USB-C PD 100W対応",
+    conditions: [{ field: "pdMaxW", operator: ">=", value: 100 }],
+    tags: ["USB-C急速"],
+  },
+  {
+    label: "長寿命バッテリー（LFP）",
+    conditions: [{ field: "batteryType", operator: "==", value: "LiFePO4" }],
+    tags: ["LFP", "長寿命"],
+  },
+  {
+    label: "ソーラー充電（MPPT）",
+    conditions: [{ field: "mppt", operator: "==", value: true }],
+    tags: ["ソーラー充電"],
   },
 ];

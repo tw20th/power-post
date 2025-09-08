@@ -1,3 +1,4 @@
+// app/tags/[slug]/page.tsx
 import Image from "next/image";
 import Link from "next/link";
 import { dbAdmin } from "@/lib/firebaseAdmin";
@@ -119,6 +120,7 @@ export default async function TagPage({ params, searchParams }: PageProps) {
 
   const snap = await dbAdmin
     .collection("monitoredItems")
+    .where("category", "==", "battery") // ← 追加：本体のみ
     .where("tags", "array-contains", tag)
     .orderBy(field, direction)
     .limit(48)

@@ -60,3 +60,39 @@ firebase-debug.log
 next-env.d.ts
 
 sa_base64.txt
+
+service-account.json
+
+revalidate_secret.txt
+
+# Firebase Functions のレガシー設定ファイル（秘密が入ることがある）
+functions/.runtimeconfig.json
+
+# Node/ツール系キャッシュ
+.eslintcache
+.npmrc
+.nvmrc
+.pnpm-store/
+.cache/
+.turbo/
+
+# エディタ設定（個人設定や拡張の秘密URLが混じることがある）
+.vscode/
+.idea/
+
+# Next.js 追加
+.next/cache/
+
+# 各種秘密の落とし物保険
+*.key
+*.p12
+*.pfx
+*.cer
+*.crt
+*.der
+*.jks
+*.keystore
+
+# うっかり作った一時ファイル
+*.local.*
+.env.local.backup

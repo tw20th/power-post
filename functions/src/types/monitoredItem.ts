@@ -16,29 +16,36 @@ export type Specs = {
   [k: string]: unknown;
 };
 
+/** 👇 これを追加 */
+export type Category =
+  | "portable-power"
+  | "battery"
+  | "cable"
+  | "adapter"
+  | "other";
+
 // ここに sku を追加（将来的に ASIN ベースの主キーに移行するため）
 export type MonitoredItem = {
-  sku?: string; // 👈 新規追加
-  itemCode?: string; // 👈 既存の互換用として残す
+  sku?: string;
+  itemCode?: string;
 
   productName: string;
   imageUrl: string | null;
   price: number | null;
   affiliateUrl: string | null;
 
-  // 集約履歴（UI表示用）
   priceHistory: PriceHistoryEntry[];
 
-  // ✨ V2
   offers?: Offer[];
   specs?: Specs;
 
-  // 互換フィールド（旧UI用：任意）
   capacity?: number | null;
   outputPower?: number | null;
   weight?: number | null;
   hasTypeC?: boolean;
-  category?: string;
+
+  /** 👇 string ではなく Category を使う */
+  category?: Category;
   aiSummary?: string;
 
   tags: string[];
@@ -47,12 +54,10 @@ export type MonitoredItem = {
   createdAt: FirebaseFirestore.Timestamp;
   updatedAt: FirebaseFirestore.Timestamp;
 
-  // CVR系（任意）
   inStock?: boolean | null;
   reviewAverage?: number | null;
   reviewCount?: number | null;
 };
 
-// 共通で使う型を定義
 export type Sku = string;
 export type Source = "rakuten" | "amazon" | "yahoo";

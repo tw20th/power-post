@@ -1,3 +1,4 @@
+// app/ranking/page.tsx
 import Link from "next/link";
 import { dbAdmin } from "@/lib/firebaseAdmin";
 import { convertToProduct } from "@/utils/convertToProduct";
@@ -75,7 +76,15 @@ export default async function RankingPage({ searchParams }: Props) {
   const { field, direction } = productSortToFirestore(sortKey);
 
   const col = dbAdmin.collection("monitoredItems");
-  const snapshot = await col.orderBy(field, direction).limit(24).get();
+  let snapshot = await col
+    .where("category", "==", "battery")
+    .orderBy(field, direction)
+    .limit(24)
+    .get();
+
+  if (snapshot.empty) {
+    snapshot = await col.orderBy(field, direction).limit(24).get();
+  }
 
   const rawProducts: ProductType[] = snapshot.docs.map((doc) =>
     convertToProduct({ id: doc.id, ...doc.data() })

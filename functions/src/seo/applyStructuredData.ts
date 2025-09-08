@@ -46,3 +46,27 @@ export function buildFaqJsonLd(qa: { q: string; a: string }[]) {
     })),
   };
 }
+
+export function buildProductJsonLd(input: {
+  name: string;
+  image?: string;
+  brand?: string;
+  sku?: string;
+  offers: { price: number; url: string; priceCurrency?: "JPY" | string }[];
+}) {
+  return {
+    "@context": "https://schema.org",
+    "@type": "Product",
+    name: input.name,
+    image: input.image ? [input.image] : [],
+    brand: input.brand ? { "@type": "Brand", name: input.brand } : undefined,
+    sku: input.sku,
+    offers: input.offers.map((o) => ({
+      "@type": "Offer",
+      price: String(o.price),
+      priceCurrency: o.priceCurrency ?? "JPY",
+      availability: "https://schema.org/InStock",
+      url: o.url,
+    })),
+  };
+}
